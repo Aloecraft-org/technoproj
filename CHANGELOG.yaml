@@ -12,7 +12,23 @@ releases:
       A question an operator queues for its owner can now also reach a
       repository the owner trusts to answer it, so a question an earlier
       owner decision already settles stops waiting on the owner.
+    upgrading: |
+      **Move the run log.** `technoproj lockstep check` requires
+      `.claude/log/README.md` and no longer `.claude/log.md`. Run
+      `technoproj lockstep sync` to place the new shared rules and
+      `technoproj lockstep init` to place the README; keep the old
+      `.claude/log.md` as history or move its entries into the directory.
+      In `doc/lockstep/authority.yaml`, the self_merge condition about
+      `.claude/log.md` becomes the scaffold's line about `.claude/log/`.
     added:
+      - |
+        Changelog fragments, opt-in with `TECHNO_CHANGELOG.fragments`: a
+        pull request adds its bullets as `changes/<pr>-<slug>.yaml`
+        instead of editing `CHANGELOG.yaml`, so two pull requests touch no
+        common line of it or of the generated files. `technoproj-changelog
+        fold` writes them into the newest unreleased entry, comments kept,
+        and regenerates; `render`, `buildinfo` and dev builds read them
+        pending; publishing with fragments pending is refused.
       - |
         An optional `escalate` in the `dispatch` block of `sources.yaml`:
         the dispatch name that receives a copy of each new queue question.
@@ -24,6 +40,13 @@ releases:
         when there is no `concurrency` group that cancels a superseded
         run. doc/STANDARD.md, "CI triggers", has the shape to copy.
     changed:
+      - |
+        The run log is a directory: one file per run,
+        `.claude/log/YYYY-MM-DD-slug.md`, so two open runs no longer
+        conflict at the end of one shared `.claude/log.md`. `operating.md`
+        steps 1 and 4, the scaffold's `authority.yaml` and
+        `.claude/log/README.md` say so, and `technoproj lockstep check`
+        requires `.claude/log/README.md` in place of `.claude/log.md`.
       - |
         technoproj's own CI runs on pushes to `main` and on pull requests,
         no longer on every branch push as well, and cancels a superseded

@@ -202,6 +202,31 @@ Everything that genuinely differs goes in `.technoproj` under
 | `planned` | a top-level `planned` section — work that is real and scheduled and **not in this tree**, deliberately kept out of `releases` because an entry there claims the code is here |
 | `emit_json` | generate `changelog.json` — required for a `source: changelog` release mirror |
 | `stamps` | where this repository's version is written, and in which spelling |
+| `fragments` | a directory, such as `changes`, of pending bullets; off when absent. See below |
+
+### `fragments` — one file per pull request
+
+Two pull requests that each add a bullet to the newest entry edit the same
+lines of `CHANGELOG.yaml`, `CHANGELOG.md` and `changelog.json`, so whichever
+merges second conflicts and runs its checks again. With `fragments` set, a
+pull request adds `changes/<pr>-<slug>.yaml` instead and touches none of
+those files:
+
+```yaml
+added:
+  - |
+    **A drive can be mounted.** Each volume is a directory under it.
+fixed:
+  - The rail no longer loses the selected drive on reload.
+```
+
+The keys are the entry's list sections (`added` to `known_issues`).
+`check` validates fragments and leaves them out of the generated files;
+`render`, `buildinfo` and a dev build's notes read the newest unreleased
+entry with them. `technoproj-changelog fold` writes them into that entry,
+newest pull request on top of each section, keeping the file's comments,
+deletes them and regenerates. Publishing a release or candidate with
+fragments pending is refused.
 
 ### `stamps` — what it promises, exactly
 
@@ -579,6 +604,7 @@ needs `status: released`, a `date`, `stable: true`, `latest: true` moved onto
 it and off the previous one, and `mirror:` answered.
 
 ```sh
+technoproj-changelog fold          # with `fragments`: moves them into the entry
 technoproj-changelog generate      # writes CHANGELOG.md (+ changelog.json)
 ```
 

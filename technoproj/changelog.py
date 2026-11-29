@@ -35,6 +35,19 @@ Usage:
   technoproj-changelog buildinfo --tag TAG
                                      the entry's compatibility facts as
                                      `key: value` lines, for BUILDINFO.txt
+  technoproj-changelog fold                  move the pending fragments into the
+                                     newest entry of CHANGELOG.yaml, delete
+                                     them, and generate
+
+Fragments (opt-in, `TECHNO_CHANGELOG.fragments`, a directory such as
+`changes`): a pull request adds bullets as a file of its own,
+`changes/<pr>-<slug>.yaml`, holding section -> list of bullets, instead of
+editing CHANGELOG.yaml. Two pull requests then touch no common line.
+`render`, `release-check` and `buildinfo` read the newest unreleased entry
+with its pending fragments; `generate` and `check` do not, so the
+generated files change only when `fold` runs, which is a step of preparing
+a release. Publishing a release or candidate with fragments pending is
+refused.
 
 Why the generated files are committed: the release mirror runs on a host
 with a stdlib-only Python and no build step, so it reads changelog.json
@@ -101,6 +114,7 @@ DEFAULTS = {
     "planned": False,         # a top-level `planned` section
     "emit_json": True,
     "stamps": [],             # [{file, find, spelling, all?}]
+    "fragments": None,        # directory of pending entry fragments, or off
 }
 
 
@@ -164,6 +178,192 @@ def load():
 def read(path):
     with open(os.path.join(ROOT, path)) as f:
         return f.read()
+
+
+# ---------------------------------------------------------------------------
+# fragments
+# ---------------------------------------------------------------------------
+
+# A fragment may carry the list sections and nothing else. A summary or an
+# upgrading note is prose about the whole release, written when it is cut.
+FRAGMENT_KEYS = {k for k, _ in SECTIONS}
+FRAGMENT_EXT = (".yaml", ".yml")
+
+
+def fragment_dir():
+    d = CFG.get("fragments")
+    return os.path.join(ROOT, d) if d else None
+
+
+def _fragment_order(name):
+    # The pull request number a name starts with, then the name: `100-x`
+    # after `43-y`, which a plain sort gets wrong.
+    m = re.match(r"^(\d+)", name)
+    return (int(m.group(1)) if m else -1, name)
+
+
+def fragments():
+    """-> [(name, data)], oldest first. data is the parsed file, unchecked;
+    validate_fragments says what is wrong with it."""
+    d = fragment_dir()
+    if not d or not os.path.isdir(d):
+        return []
+    names = sorted((n for n in os.listdir(d) if n.endswith(FRAGMENT_EXT)),
+                   key=_fragment_order)
+    out = []
+    for n in names:
+        try:
+            with open(os.path.join(d, n)) as f:
+                out.append((n, yaml.safe_load(f)))
+        except yaml.YAMLError as e:
+            out.append((n, e))
+    return out
+
+
+def validate_fragments(frags):
+    where = CFG.get("fragments")
+    bad = []
+    for name, data in frags:
+        at = "%s/%s" % (where, name)
+        if isinstance(data, yaml.YAMLError):
+            bad.append("%s is not valid YAML (%s)" % (at, data))
+            continue
+        if not isinstance(data, dict) or not data:
+            bad.append("%s must be a mapping of section -> list of bullets"
+                       % at)
+            continue
+        for key, items in data.items():
+            if key not in FRAGMENT_KEYS:
+                bad.append("%s: %r is not a section; use one of %s"
+                           % (at, key, ", ".join(k for k, _ in SECTIONS)))
+                continue
+            if not isinstance(items, list) or not items:
+                bad.append("%s: %s must be a non-empty list" % (at, key))
+                continue
+            for i, item in enumerate(items):
+                if not isinstance(item, str) or not item.strip():
+                    bad.append("%s: %s[%d] must be a non-empty string"
+                               % (at, key, i))
+    return bad
+
+
+def pending_target(doc):
+    """The entry fragments fold into: the newest, while it is unreleased.
+    None after a release, until the next entry is written; the fragments
+    wait for it."""
+    newest = (doc.get("releases") or [None])[0]
+    if newest and newest.get("status") == "unreleased":
+        return newest
+    return None
+
+
+def merged(doc, frags):
+    """-> a copy of doc with the fragments in its newest unreleased entry.
+    Newest first within a section, as entries are written by hand: the
+    newest fragment's bullets go on top."""
+    import copy
+    out = copy.deepcopy(doc)
+    target = pending_target(out)
+    if target is None:
+        return out
+    for _, data in frags:
+        for key, _ in SECTIONS:
+            if data.get(key):
+                target[key] = list(data[key]) + list(target.get(key) or [])
+    return out
+
+
+# depth: writing bullets into CHANGELOG.yaml as text, so its comments stay
+
+def _bullet_lines(text, indent):
+    pad = " " * indent
+    body = text.rstrip("\n")
+    if "\n" not in text:
+        dumped = yaml.safe_dump([text], default_flow_style=False,
+                                allow_unicode=True, width=10 ** 6)
+        return [pad + line + "\n" for line in dumped.splitlines()]
+    chomp = {0: "-", 1: ""}.get(len(text) - len(text.rstrip("\n")), "+")
+    lines = [pad + "- |" + chomp + "\n"]
+    for line in text.split("\n")[:len(body.split("\n"))]:
+        lines.append((pad + "  " + line).rstrip() + "\n")
+    return lines
+
+
+def fold_text(text, frags):
+    """-> CHANGELOG.yaml's text with the fragments written into its newest
+    entry. Each new bullet goes on top of its section, the section is added
+    at the end of the entry when it has none, and nothing else moves."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, l in enumerate(lines)
+                  if re.match(r"^releases:\s*(#.*)?$", l)), None)
+    if start is None:
+        raise ValueError("no top-level `releases:`")
+    head = next((i for i in range(start + 1, len(lines))
+                 if re.match(r"^(\s*)- ", lines[i])), None)
+    if head is None:
+        raise ValueError("`releases:` has no entries")
+    dash = len(lines[head]) - len(lines[head].lstrip())
+    key_indent = dash + 2
+    end = next((i for i in range(head + 1, len(lines))
+                if lines[i].strip() and not lines[i].lstrip().startswith("#")
+                and len(lines[i]) - len(lines[i].lstrip()) <= dash),
+               len(lines))
+
+    for _, data in frags:
+        for key, _ in reversed(SECTIONS):
+            items = data.get(key)
+            if not items:
+                continue
+            at = next((i for i in range(head + 1, end) if re.match(
+                r"^ {%d}%s:\s*(#.*)?$" % (key_indent, key), lines[i])), None)
+            if at is None:
+                last = end
+                while last > head + 1 and not lines[last - 1].strip():
+                    last -= 1
+                new = [" " * key_indent + key + ":\n"]
+                for item in items:
+                    new += _bullet_lines(item, key_indent + 2)
+                lines[last:last] = new
+            else:
+                nxt = next((lines[i] for i in range(at + 1, end)
+                            if lines[i].strip()), "")
+                indent = (len(nxt) - len(nxt.lstrip())
+                          if nxt.lstrip().startswith("- ") else key_indent + 2)
+                new = []
+                for item in items:
+                    new += _bullet_lines(item, indent)
+                lines[at + 1:at + 1] = new
+            end += len(new)
+    return "".join(lines)
+
+
+def fold(doc):
+    """Write the pending fragments into CHANGELOG.yaml and delete them.
+    -> problems; empty when it was done. Refuses rather than guesses: the
+    result is parsed back and must equal the merged entry exactly."""
+    frags = fragments()
+    if not frags:
+        return []
+    bad = validate_fragments(frags)
+    if bad:
+        return bad
+    if pending_target(doc) is None:
+        return ["the newest entry (%s) is released; add the next entry to "
+                "CHANGELOG.yaml, then fold" % doc["releases"][0]["version"]]
+    with open(source()) as f:
+        text = f.read()
+    try:
+        new = fold_text(text, frags)
+    except ValueError as e:
+        return ["cannot fold into CHANGELOG.yaml: %s" % e]
+    if yaml.safe_load(new) != merged(doc, frags):
+        return ["folding would not reproduce the fragments exactly (an odd "
+                "bullet or layout); move them into CHANGELOG.yaml by hand"]
+    with open(source(), "w") as f:
+        f.write(new)
+    for name, _ in frags:
+        os.remove(os.path.join(fragment_dir(), name))
+    return []
 
 
 def tag_of(r):
@@ -616,6 +816,11 @@ def release_check(doc, tag, publishing):
         return (["no entry in CHANGELOG.yaml for tag %r -- add one before "
                  "releasing it" % tag], {})
     bad = []
+    if publishing and fragments() and entry is pending_target(doc):
+        bad.append(
+            "%s has fragments pending in %s/. A release's notes are the "
+            "committed entry: run `technoproj-changelog fold`, commit, then "
+            "publish." % (tag, CFG["fragments"]))
     if publishing and cand is None:
         if entry["status"] != "released":
             bad.append(
@@ -641,7 +846,7 @@ def main():
     ap.add_argument("command", choices=["validate", "render", "mirror-tags",
                                         "latest", "newest", "generate", "check",
                                         "consistency", "release-check",
-                                        "buildinfo"])
+                                        "buildinfo", "fold"])
     ap.add_argument("format", nargs="?", choices=["md", "json"])
     ap.add_argument("--tag")
     ap.add_argument("--publish", action="store_true")
@@ -658,6 +863,16 @@ def main():
         for p in problems:
             print("CHANGELOG.yaml: " + p, file=sys.stderr)
         return 1
+    frags = fragments()
+    problems = validate_fragments(frags)
+    if problems:
+        for p in problems:
+            print(p, file=sys.stderr)
+        return 1
+    # What the release reads: the newest entry with its pending fragments.
+    # The generated files are rendered from `doc` alone, so that a pull
+    # request adding a fragment changes no line another one does.
+    full = merged(doc, frags)
 
     md_path = os.path.join(ROOT, "CHANGELOG.md")
     json_path = os.path.join(ROOT, "changelog.json")
@@ -672,9 +887,9 @@ def main():
         if args.format == "json":
             if not CFG["emit_json"]:
                 sys.exit("changelog.py: this project does not emit changelog.json")
-            sys.stdout.write(render_json(doc))
+            sys.stdout.write(render_json(full))
         else:
-            sys.stdout.write(render_md(doc, args.tag))
+            sys.stdout.write(render_md(full, args.tag))
     elif args.command == "mirror-tags":
         for r in doc["releases"]:
             if r.get("mirror"):
@@ -706,8 +921,21 @@ def main():
     elif args.command == "buildinfo":
         if not args.tag:
             sys.exit("changelog.py: buildinfo needs --tag")
-        sys.stdout.write(buildinfo(doc, args.tag))
-    elif args.command in ("generate", "check"):
+        sys.stdout.write(buildinfo(full, args.tag))
+    elif args.command == "fold":
+        problems = fold(doc)
+        if problems:
+            for p in problems:
+                print("fold: " + p, file=sys.stderr)
+            return 1
+        if not frags:
+            print("nothing to fold")
+            return 0
+        print("folded %d fragment(s) into %s"
+              % (len(frags), doc["releases"][0]["version"]))
+        doc = load()
+        args.command = "generate"
+    if args.command in ("generate", "check"):
         want = {md_path: render_md(doc)}
         if CFG["emit_json"]:
             want[json_path] = render_json(doc)
@@ -731,7 +959,9 @@ def main():
                   % ", ".join(sorted(stale)), file=sys.stderr)
             return 1
         if args.command == "check":
-            print("OK: the generated files match CHANGELOG.yaml")
+            print("OK: the generated files match CHANGELOG.yaml"
+                  + ("; %d fragment(s) pending, folded at release" % len(frags)
+                     if frags else ""))
     return 0
 
 

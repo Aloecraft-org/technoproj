@@ -57,7 +57,7 @@ SHARED = {
 # source. The packaged names drop the leading dot so packaging keeps them.
 SCAFFOLD = {
     ".claude/CLAUDE.md": "scaffold/claude/CLAUDE.md",
-    ".claude/log.md": "scaffold/claude/log.md",
+    ".claude/log/README.md": "scaffold/claude/log/README.md",
     "doc/lockstep/README.md": "scaffold/doc/lockstep/README.md",
     "doc/lockstep/authority.yaml": "scaffold/doc/lockstep/authority.yaml",
     "doc/lockstep/sources.yaml": "scaffold/doc/lockstep/sources.yaml",

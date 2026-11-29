@@ -7,8 +7,8 @@ and apply to every run.
 
 ## Every run
 1. Read doc/lockstep/ in this order: authority.yaml, sources.yaml,
-   goal.md, roadmap.md, queue.md. Then the last 5 entries of
-   .claude/log.md, and the items in this repo's dispatch inbox
+   goal.md, roadmap.md, queue.md. Then the 5 newest entries in
+   .claude/log/, and the items in this repo's dispatch inbox
    (sources.yaml dispatch.inbox) that no reply in dispatch.md answers.
 2. Apply any queue item marked `answered`, then delete it. A queue
    item also counts as answered when an inbox item has `Re:` naming it
@@ -21,7 +21,9 @@ and apply to every run.
 3. Find the current iteration: the first one in roadmap.md whose status
    is not `done`. Work only on that.
 4. Think before spawning agents. Write the plan for this run at the top
-   of its entry in .claude/log.md before doing anything else.
+   of its entry before doing anything else. An entry is a file of its
+   own, .claude/log/YYYY-MM-DD-slug.md, named like the run branch, so
+   two runs never edit the same line.
 5. Work on a branch named run/YYYY-MM-DD-slug. If the session assigns
    a branch, use that one instead. A PROPOSAL pull request from the
    same run goes on a second branch: the run branch plus -proposal.

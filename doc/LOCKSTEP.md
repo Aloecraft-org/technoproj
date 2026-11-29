@@ -34,7 +34,7 @@ No product code reads from `.claude/`. The rule text is
 
 ```
 .claude/CLAUDE.md                  what this repo is, who the owner is
-.claude/log.md                     one entry per run; append only
+.claude/log/YYYY-MM-DD-slug.md     one file per run, never rewritten
 .claude/rules/operating.md         shared: the run protocol
 .claude/rules/lockstep.md          shared: the four places
 .claude/rules/human-surfaces.md    shared: writing for the maintainer and the human
@@ -138,7 +138,7 @@ item format is in the scaffold's `dispatch.md`.
 
 ## Public repositories
 
-In a public repository all of this is public, `.claude/log.md` and
+In a public repository all of this is public, `.claude/log/` and
 `.claude/` drafts included. The goal, the ledger and the queue say what
 the owner is trying to do and what they have not done yet. A repository
 whose goal or notes should not be read by everyone runs the layout in a
