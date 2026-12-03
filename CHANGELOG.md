@@ -60,6 +60,10 @@ owner decision already settles stops waiting on the owner.
   links the referenced line at a full commit sha and says whether
   that is `main` or an open pull request's head, so an item that
   exists only on a pull request is not looked for on `main`.
+- `ALIGNMENT.md` §7: a project deployed on a second architecture also
+  builds that platform in a dev build, cross-compiled if it must be,
+  named in its release workflow beside the first. Wasm and the slow
+  suites stay skipped.
 
 
 ## [0.4.1] - 2026-10-03
