@@ -41,7 +41,8 @@ self_merge:
     - .claude/rules/**
   conditions:
     - adds or edits only; deleting a file goes through a pull request
-    - .claude/log.md is append only; past entries are never rewritten
+    - .claude/log/ takes one new file per run; a past run's file is
+      never rewritten
     - doc/lockstep/queue.md takes only a new item appended at the end,
       in state open; editing, applying or deleting an item goes through
       a pull request

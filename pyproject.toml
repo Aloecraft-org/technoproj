@@ -36,6 +36,7 @@ technoproj = [
     "profiles/*.json",
     "data/lockstep/shared/*.md",
     "data/lockstep/scaffold/claude/*.md",
+    "data/lockstep/scaffold/claude/log/*.md",
     "data/lockstep/scaffold/doc/lockstep/*",
     "data/lockstep/scaffold/github/CODEOWNERS",
     "data/lockstep/scaffold/github/rulesets/*.json",
