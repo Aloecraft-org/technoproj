@@ -17,6 +17,13 @@ owner decision already settles stops waiting on the owner.
 
 ### Added
 
+- Changelog fragments, opt-in with `TECHNO_CHANGELOG.fragments`: a
+  pull request adds its bullets as `changes/<pr>-<slug>.yaml`
+  instead of editing `CHANGELOG.yaml`, so two pull requests touch no
+  common line of it or of the generated files. `technoproj-changelog
+  fold` writes them into the newest unreleased entry, comments kept,
+  and regenerates; `render`, `buildinfo` and dev builds read them
+  pending; publishing with fragments pending is refused.
 - An optional `escalate` in the `dispatch` block of `sources.yaml`:
   the dispatch name that receives a copy of each new queue question.
   `technoproj lockstep check` accepts it unset or as a name.
@@ -38,6 +45,12 @@ owner decision already settles stops waiting on the owner.
 
 ### Changed
 
+- The run log is a directory: one file per run,
+  `.claude/log/YYYY-MM-DD-slug.md`, so two open runs no longer
+  conflict at the end of one shared `.claude/log.md`. `operating.md`
+  steps 1 and 4, the scaffold's `authority.yaml` and
+  `.claude/log/README.md` say so, and `technoproj lockstep check`
+  requires `.claude/log/README.md` in place of `.claude/log.md`.
 - `technoproj release dev-tag --if-changed` prints nothing and exits
   3 on a release commit, so the merge of a release-prep pull request
   no longer gets a dev tag on the commit the real release is
@@ -64,6 +77,16 @@ owner decision already settles stops waiting on the owner.
   builds that platform in a dev build, cross-compiled if it must be,
   named in its release workflow beside the first. Wasm and the slow
   suites stay skipped.
+
+### Upgrading
+
+**Move the run log.** `technoproj lockstep check` requires
+`.claude/log/README.md` and no longer `.claude/log.md`. Run
+`technoproj lockstep sync` to place the new shared rules and
+`technoproj lockstep init` to place the README; keep the old
+`.claude/log.md` as history or move its entries into the directory.
+In `doc/lockstep/authority.yaml`, the self_merge condition about
+`.claude/log.md` becomes the scaffold's line about `.claude/log/`.
 
 
 ## [0.4.1] - 2026-10-03
